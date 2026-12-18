@@ -1,62 +1,39 @@
 import { COLOR_GROUPS } from "./config.js";
-import { darkenHex, hexToRgba, getSelectedNodes, getSelectedGroups, getGraph, markDirty } from "./utils.js";
+import { darkenHex, hexToRgba, getSelectedNodes, getSelectedGroups, markDirty } from "./utils.js";
 
-export function initColors(panel) {
-    const colorArea = document.getElementById("moran-color-area");
-    const alphaSlider = document.getElementById("moran-alpha");
-    const alphaVal = document.getElementById("moran-alpha-val");
-
-    alphaSlider.oninput = () => { alphaVal.textContent = alphaSlider.value + "%"; };
+export function initColors() {
+    const area = document.getElementById("moran-color-area");
+    const slider = document.getElementById("moran-alpha");
+    const val = document.getElementById("moran-alpha-val");
+    slider.oninput = () => { val.textContent = slider.value + "%"; };
 
     COLOR_GROUPS.forEach(group => {
-        const groupDiv = document.createElement("div");
-        groupDiv.className = "mr-color-group";
-        groupDiv.innerHTML = `<div class="mr-group-title">${group.name}</div>`;
-        const swatchesDiv = document.createElement("div");
-        swatchesDiv.className = "mr-color-swatches";
-
+        const gd = document.createElement("div");
+        gd.className = "mr-color-group";
+        gd.innerHTML = `<div class="mr-group-title">${group.name}</div>`;
+        const sd = document.createElement("div");
+        sd.className = "mr-color-swatches";
         group.colors.forEach(c => {
-            const swatch = document.createElement("div");
-            swatch.className = "mr-swatch";
-            swatch.style.background = c.color;
-            swatch.title = c.name;
-
-            swatch.addEventListener("pointerdown", (e) => {
+            const sw = document.createElement("div");
+            sw.className = "mr-swatch";
+            sw.style.background = c.color;
+            sw.title = c.name;
+            sw.addEventListener("pointerdown", e => {
                 e.stopPropagation();
-                // 记录当前主色，供自动分组联动
                 window.__moranActiveColor = c.color;
-                window.__moranActiveColorName = c.name;
-
+                const alpha = Number(slider.value) / 100;
                 const titleHex = darkenHex(c.color, 0.45);
-                const alpha = alphaSlider.value / 100;
-                const finalBg = hexToRgba(c.color, alpha);
-
-                const nodes = getSelectedNodes(true);
-                const groups = getSelectedGroups();
-                const graph = getGraph();
-                const canvasGroups = [];
-                if (app.canvas?.selectedItems) {
-                    app.canvas.selectedItems.forEach(item => {
-                        if (item && item.pos && item.size && !item.type) canvasGroups.push(item);
-                    });
-                }
-
-                nodes.forEach(n => {
-                    n.bgcolor = finalBg;
-                    n.color = titleHex;
-                    n.boxcolor = titleHex;
+                const bg = hexToRgba(c.color, alpha);
+                getSelectedNodes(true).forEach(n => {
+                    n.bgcolor = bg; n.color = titleHex; n.boxcolor = titleHex;
                     n.setDirtyCanvas?.(true, true);
                 });
-
-                const allGroups = new Set([...groups, ...canvasGroups]);
-                allGroups.forEach(g => { g.color = finalBg; });
-
-                if (graph) markDirty();
+                getSelectedGroups().forEach(g => { g.color = c.color; });
+                markDirty();
             });
-
-            swatchesDiv.appendChild(swatch);
+            sd.appendChild(sw);
         });
-        groupDiv.appendChild(swatchesDiv);
-        colorArea.appendChild(groupDiv);
+        gd.appendChild(sd);
+        area.appendChild(gd);
     });
 }

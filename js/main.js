@@ -11,14 +11,16 @@ app.registerExtension({
     name: "MoranGalaxy.FloatingUI",
     async setup() {
         setTimeout(() => {
-            const panel = initUI();
-            initColors(panel);
-            initAlign(panel);
-            initAutoGroup(panel);
-            initGroupOps(panel);
-            initGroupPatch();
-            initResizeHandles();
-            console.log("🌌 墨染星河：模块化加载完成");
+            let panel = null;
+            try { panel = initUI(); } catch (e) { console.error("🌌 initUI:", e); }
+            if (panel) {
+                try { initColors(panel); } catch (e) { console.error("🌌 initColors:", e); }
+                try { initAlign(panel); } catch (e) { console.error("🌌 initAlign:", e); }
+                try { initAutoGroup(panel); } catch (e) { console.error("🌌 initAutoGroup:", e); }
+                try { initGroupOps(panel); } catch (e) { console.error("🌌 initGroupOps:", e); }
+            }
+            try { initGroupPatch(); } catch (e) { console.error("🌌 initGroupPatch:", e); }
+            try { initResizeHandles(); } catch (e) { console.error("🌌 initResizeHandles:", e); }
         }, 800);
     }
 });

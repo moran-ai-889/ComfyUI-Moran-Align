@@ -2,15 +2,11 @@ import { getIconHTML } from "./config.js";
 import { injectStyles } from "./styles.js";
 
 export function initUI() {
-    if (document.getElementById("moran-floating-btn")) {
-        return document.getElementById("moran-floating-panel");
-    }
+    if (document.getElementById("moran-floating-btn")) return document.getElementById("moran-floating-panel");
     injectStyles();
 
     const btn = document.createElement("div");
-    btn.id = "moran-floating-btn";
-    btn.title = "墨染星河";
-
+    btn.id = "moran-floating-btn"; btn.title = "墨染星河";
     const panel = document.createElement("div");
     panel.id = "moran-floating-panel";
 
@@ -27,27 +23,23 @@ export function initUI() {
                 <div class="mr-sec-t">🎨 传统国风预设色</div>
                 <div class="mr-color-scroll-area" id="moran-color-area"></div>
                 <div style="margin-top:8px;display:flex;align-items:center;gap:8px;">
-                    <span style="font-size:11px;color:#aaa;">透明度</span>
+                    <span>透明度</span>
                     <input type="range" id="moran-alpha" min="0" max="100" value="100" style="flex:1;accent-color:#00ffcc;">
-                    <span id="moran-alpha-val" style="font-size:11px;color:#00ffcc;width:35px;text-align:right;">100%</span>
+                    <span id="moran-alpha-val" style="width:35px;text-align:right;color:#00ffcc;">100%</span>
                 </div>
             </div>
         </div>
 
         <div class="mr-tab-content" data-tab-content="align">
             <div class="mr-sec">
-                <div class="mr-sec-t">🤖 智能自动识别分组 (按节点类型)</div>
+                <div class="mr-sec-t">🤖 智能自动识别分组</div>
                 <div class="mr-grid">
                     <button class="mr-btn mr-btn-wide mr-auto-btn" id="mr-auto-selected">🤖 选中节点自动分组</button>
                     <button class="mr-btn mr-btn-wide mr-auto-btn" id="mr-auto-all">🌐 全图自动分组排版</button>
                 </div>
-                <div style="font-size:10px;color:#888;margin-top:6px;line-height:1.4;">
-                    自动按连线拆多套工作流，再按加载器 / LoRA / 文本 / 采样 / 输出分组，并联动预设色。
-                </div>
             </div>
-
             <div class="mr-sec">
-                <div class="mr-sec-t">📐 智能对齐与分布 (支持选中组框)</div>
+                <div class="mr-sec-t">📐 智能对齐与分布</div>
                 <div class="mr-grid">
                     <button class="mr-btn" data-align="left">${getIconHTML("left.svg", "⬅")}左对齐</button>
                     <button class="mr-btn" data-align="center-h">${getIconHTML("width-center.svg", "↔")}水平居中</button>
@@ -59,11 +51,10 @@ export function initUI() {
                     <button class="mr-btn" data-align="dist-v">${getIconHTML("vertical-flow.svg", "⇳")}上下等距</button>
                 </div>
                 <div class="mr-grid" style="margin-top:6px;">
-                    <button class="mr-btn mr-btn-wide" data-align="flow-h">⇉ 横向排成一行</button>
-                    <button class="mr-btn mr-btn-wide" data-align="flow-v">⇊ 纵向排成一列</button>
+                    <button class="mr-btn mr-btn-wide" data-align="flow-h">⇉ 横向一行</button>
+                    <button class="mr-btn mr-btn-wide" data-align="flow-v">⇊ 纵向一列</button>
                 </div>
             </div>
-
             <div class="mr-sec">
                 <div class="mr-sec-t">📏 尺寸与排列</div>
                 <div class="mr-grid">
@@ -90,12 +81,10 @@ export function initUI() {
                 <div class="mr-grid">
                     <button class="mr-btn mr-btn-wide" id="mr-group-create">📦 创建组框</button>
                     <button class="mr-btn mr-btn-wide" id="mr-group-compact">🗜️ 组内收缩</button>
-                    <button class="mr-btn mr-btn-full" id="mr-group-mute" style="color:#ff5555">🔇 整组静音 (Toggle Mute)</button>
-                    <button class="mr-btn mr-btn-full" id="mr-group-bypass" style="color:#ffaa00">⏭️ 整组旁路 (Toggle Bypass)</button>
+                    <button class="mr-btn mr-btn-full mr-auto-btn" id="mr-group-super">⚡ 设为独立生图框</button>
+                    <button class="mr-btn mr-btn-full" id="mr-group-mute" style="color:#ff5555">🔇 整组静音</button>
+                    <button class="mr-btn mr-btn-full" id="mr-group-bypass" style="color:#ffaa00">⏭️ 整组旁路</button>
                 </div>
-            </div>
-            <div class="mr-sec" style="border:none;margin-bottom:0;padding-bottom:0;">
-                <div class="mr-sec-t">🧲 智能吸附 <span class="mr-switch" id="snap-toggle">已开启</span></div>
             </div>
         </div>
     `;
@@ -103,27 +92,20 @@ export function initUI() {
     document.body.appendChild(btn);
     document.body.appendChild(panel);
 
+    // 关键：点击面板不冒泡到画布，防止清空选中组
+    panel.addEventListener("pointerdown", e => e.stopPropagation());
+
     const syncOpen = () => btn.classList.toggle("moran-open", panel.classList.contains("show"));
     btn.onclick = () => { panel.classList.toggle("show"); syncOpen(); };
     document.getElementById("moran-close").onclick = () => { panel.classList.remove("show"); syncOpen(); };
 
-    const snapToggle = document.getElementById("snap-toggle");
-    snapToggle.onclick = function () {
-        const on = this.textContent === "已开启";
-        this.textContent = on ? "已关闭" : "已开启";
-        this.style.color = on ? "#888" : "#00ffcc";
-    };
-
     const tabBtns = panel.querySelectorAll(".mr-tab-btn");
     const tabContents = panel.querySelectorAll(".mr-tab-content");
-    tabBtns.forEach(tabBtn => {
-        tabBtn.onclick = () => {
-            tabBtns.forEach(b => b.classList.remove("active"));
-            tabContents.forEach(c => c.classList.remove("active"));
-            tabBtn.classList.add("active");
-            const target = panel.querySelector(`.mr-tab-content[data-tab-content="${tabBtn.dataset.tab}"]`);
-            if (target) target.classList.add("active");
-        };
+    tabBtns.forEach(tb => tb.onclick = () => {
+        tabBtns.forEach(b => b.classList.remove("active"));
+        tabContents.forEach(c => c.classList.remove("active"));
+        tb.classList.add("active");
+        panel.querySelector(`.mr-tab-content[data-tab-content="${tb.dataset.tab}"]`)?.classList.add("active");
     });
 
     return panel;

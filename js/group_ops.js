@@ -1,123 +1,127 @@
 import {
-    getGraph, isValidNode, inGroup, getSelectedNodes, getSelectedGroups, markDirty
+    getGraph, isValidNode, inGroup, getSelectedNodes, getSelectedGroups, markDirty, toast, measureTextWidth
 } from "./utils.js";
 
+function setBounds(g, x, y, w, h) {
+    g.pos[0] = x; g.pos[1] = y; g.size[0] = w; g.size[1] = h;
+    if (g._pos) { g._pos[0] = x; g._pos[1] = y; }
+    if (g._size) { g._size[0] = w; g._size[1] = h; }
+    if (g._bounding) { g._bounding[0] = x; g._bounding[1] = y; g._bounding[2] = w; g._bounding[3] = h; }
+}
+
+function getTargetGroups() {
+    let gs = getSelectedGroups();
+    if (gs.length) return gs;
+
+    const graph = getGraph();
+    const ns = getSelectedNodes(true);
+    if (ns.length && graph?._groups) {
+        gs = graph._groups.filter(g => ns.some(n => inGroup(n, g)));
+        if (gs.length) return gs;
+    }
+    return [];
+}
+
 export function initGroupOps(panel) {
-    const createBtn = document.getElementById("mr-group-create");
-    const compactBtn = document.getElementById("mr-group-compact");
-    const muteBtn = document.getElementById("mr-group-mute");
-    const bypassBtn = document.getElementById("mr-group-bypass");
-
-    createBtn.onclick = () => {
+    document.getElementById("mr-group-create").onclick = () => {
         const nodes = getSelectedNodes(true);
-        if (!nodes.length) return alert("请先用鼠标框选节点！");
-
-        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        nodes.forEach(n => {
-            minX = Math.min(minX, n.pos[0]);
-            minY = Math.min(minY, n.pos[1]);
-            maxX = Math.max(maxX, n.pos[0] + n.size[0]);
-            maxY = Math.max(maxY, n.pos[1] + n.size[1]);
-        });
-
-        const padding = 20, titleHeight = 40;
-        const group = new LiteGraph.LGraphGroup("🌌 墨染组");
-        group.pos = [minX - padding, minY - padding - titleHeight];
-        group.size = [
-            (maxX - minX) + padding * 2,
-            (maxY - minY) + padding * 2 + titleHeight
-        ];
-        group.color = "#3f789e";
-
-        const graph = getGraph();
-        graph.add(group);
+        if (!nodes.length) return alert("请先框选节点！");
+        const x1 = Math.min(...nodes.map(n => n.pos[0])), y1 = Math.min(...nodes.map(n => n.pos[1]));
+        const x2 = Math.max(...nodes.map(n => n.pos[0] + n.size[0])), y2 = Math.max(...nodes.map(n => n.pos[1] + n.size[1]));
+        const g = new LiteGraph.LGraphGroup("🌌 墨染组");
+        setBounds(g, x1 - 20, y1 - 60, x2 - x1 + 40, y2 - y1 + 80);
+        g.color = "#3f789e";
+        getGraph().add(g);
         app.canvas?.deselectAllNodes?.();
         markDirty();
     };
 
-    compactBtn.onclick = () => {
-        const graph = getGraph();
-        const groups = getSelectedGroups();
-        if (!groups.length) return alert("请先点击选中一个组框的标题！");
-
-        groups.forEach(group => {
-            const nodesInGroup = (graph._nodes || []).filter(n => isValidNode(n) && inGroup(n, group));
-            if (!nodesInGroup.length) return;
-
-            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-            nodesInGroup.forEach(n => {
-                minX = Math.min(minX, n.pos[0]);
-                minY = Math.min(minY, n.pos[1]);
-                maxX = Math.max(maxX, n.pos[0] + n.size[0]);
-                maxY = Math.max(maxY, n.pos[1] + n.size[1]);
-            });
-
-            const padding = 20, titleHeight = (group.font_size || 20) * 1.4;
-            group.pos = [minX - padding, minY - padding - titleHeight];
-            group.size = [
-                (maxX - minX) + padding * 2,
-                (maxY - minY) + padding * 2 + titleHeight
-            ];
+    document.getElementById("mr-group-compact").onclick = () => {
+        const gs = getTargetGroups();
+        if (!gs.length) return alert("请先点选组框标题！");
+        gs.forEach(g => {
+            const ns = (getGraph()._nodes || []).filter(n => isValidNode(n) && inGroup(n, g));
+            if (!ns.length) return;
+            const x1 = Math.min(...ns.map(n => n.pos[0])), y1 = Math.min(...ns.map(n => n.pos[1]));
+            const x2 = Math.max(...ns.map(n => n.pos[0] + n.size[0])), y2 = Math.max(...ns.map(n => n.pos[1] + n.size[1]));
+            const th = (g.font_size || 20) * 1.4;
+            setBounds(g, x1 - 20, y1 - 20 - th, x2 - x1 + 40, y2 - y1 + 40 + th);
         });
         markDirty();
     };
 
-    muteBtn.onclick = () => {
-        const graph = getGraph();
-        const groups = getSelectedGroups();
-        if (!groups.length) return alert("请先点击选中一个组框的标题！");
-
-        groups.forEach(group => {
-            const nodesInGroup = (graph._nodes || []).filter(n => isValidNode(n) && inGroup(n, group));
-            if (!nodesInGroup.length) return;
-            const allMuted = nodesInGroup.every(n => n.mode === 2);
-            nodesInGroup.forEach(n => n.mode = allMuted ? 0 : 2);
+    document.getElementById("mr-group-mute").onclick = () => {
+        const gs = getTargetGroups();
+        if (!gs.length) return alert("请先点选组框标题！");
+        gs.forEach(g => {
+            const ns = (getGraph()._nodes || []).filter(n => isValidNode(n) && inGroup(n, g));
+            const all = ns.every(n => n.mode === 2);
+            ns.forEach(n => n.mode = all ? 0 : 2);
         });
         markDirty();
     };
 
-    bypassBtn.onclick = () => {
-        const graph = getGraph();
-        const groups = getSelectedGroups();
-        if (!groups.length) return alert("请先点击选中一个组框的标题！");
-
-        groups.forEach(group => {
-            const nodesInGroup = (graph._nodes || []).filter(n => isValidNode(n) && inGroup(n, group));
-            if (!nodesInGroup.length) return;
-            const allBypassed = nodesInGroup.every(n => n.mode === 4);
-            nodesInGroup.forEach(n => n.mode = allBypassed ? 0 : 4);
+    document.getElementById("mr-group-bypass").onclick = () => {
+        const gs = getTargetGroups();
+        if (!gs.length) return alert("请先点选组框标题！");
+        gs.forEach(g => {
+            const ns = (getGraph()._nodes || []).filter(n => isValidNode(n) && inGroup(n, g));
+            const all = ns.every(n => n.mode === 4);
+            ns.forEach(n => n.mode = all ? 0 : 4);
         });
         markDirty();
     };
 
-    panel.querySelectorAll("[data-fontsize]").forEach(btnEl => {
-        btnEl.onclick = () => {
-            const size = Number(btnEl.dataset.fontsize);
-            const graph = getGraph();
-            if (!graph || !graph._groups) return;
+    document.getElementById("mr-group-super").onclick = () => {
+        const graph = getGraph();
+        if (!graph?._groups) return;
+        const gs = getTargetGroups();
+        let target = gs.sort((a, b) => (b.size[0] * b.size[1]) - (a.size[0] * a.size[1]))[0];
 
-            let targets = getSelectedGroups();
-            if (!targets.length) {
-                const selectedNodes = getSelectedNodes(true);
-                targets = graph._groups.filter(g => selectedNodes.some(n => inGroup(n, g)));
-            }
-            if (!targets.length) {
-                if (!graph._groups.length) return;
-                targets = graph._groups;
-            }
+        if (!target) {
+            const ns = getSelectedNodes(true);
+            if (!ns.length) return toast("请先选中组框或节点！");
+            const x1 = Math.min(...ns.map(n => n.pos[0])), y1 = Math.min(...ns.map(n => n.pos[1]));
+            const x2 = Math.max(...ns.map(n => n.pos[0] + n.size[0])), y2 = Math.max(...ns.map(n => n.pos[1] + n.size[1]));
+            target = new LiteGraph.LGraphGroup("⚡ 独立工作流 · 超级生图框");
+            setBounds(target, x1 - 22, y1 - 66, x2 - x1 + 44, y2 - y1 + 88);
+            target.font_size = 24;
+            graph.add(target);
+        } else {
+            // 往上找最外层大组
+            const cx = target.pos[0] + target.size[0] / 2, cy = target.pos[1] + target.size[1] / 2;
+            const parents = graph._groups.filter(g => g !== target && g.pos && g.size &&
+                g.size[0] * g.size[1] > target.size[0] * target.size[1] &&
+                cx >= g.pos[0] && cx <= g.pos[0] + g.size[0] &&
+                cy >= g.pos[1] && cy <= g.pos[1] + g.size[1]
+            ).sort((a, b) => b.size[0] * b.size[1] - a.size[0] * a.size[1]);
+            if (parents.length) target = parents[0];
+        }
 
-            targets.forEach(g => {
-                const oldTitleHeight = (g.font_size || 20) * 1.4;
-                g.font_size = size;
-                const newTitleHeight = size * 1.4;
-                const delta = newTitleHeight - oldTitleHeight;
-                if (delta !== 0) {
-                    g.pos[1] -= delta;
-                    g.size[1] += delta;
-                }
-            });
+        graph._groups.forEach(g => { if (g !== target && g._moranWorkflowFrame) g._moranWorkflowFrame = false; });
+        target._moranWorkflowFrame = true;
+        target.color = "#00ffcc";
+        if (!target.title.includes("超级生图")) target.title = `⚡ ${target.title} · 超级生图框`;
+        const fs = target.font_size || 20;
+        const needW = Math.ceil(measureTextWidth(target.title, `${fs}px Arial`) + 40);
+        if (target.size[0] < needW) setBounds(target, target.pos[0], target.pos[1], needW, target.size[1]);
+        window.__moranLastGroup = target;
+        markDirty();
+        toast("⚡ 已设为独立超级生图框");
+    };
 
-            markDirty();
-        };
+    panel.querySelectorAll("[data-fontsize]").forEach(b => b.onclick = () => {
+        const size = Number(b.dataset.fontsize);
+        const graph = getGraph();
+        if (!graph?._groups) return;
+        let gs = getTargetGroups();
+        if (!gs.length) gs = graph._groups;
+        gs.forEach(g => {
+            const oldH = (g.font_size || 20) * 1.4;
+            g.font_size = size;
+            const d = size * 1.4 - oldH;
+            setBounds(g, g.pos[0], g.pos[1] - d, g.size[0], g.size[1] + d);
+        });
+        markDirty();
     });
 }
