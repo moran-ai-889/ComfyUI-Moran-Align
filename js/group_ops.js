@@ -31,6 +31,7 @@ export function initGroupOps(panel) {
         const g = new LiteGraph.LGraphGroup("🌌 墨染组");
         setBounds(g, x1 - 20, y1 - 60, x2 - x1 + 40, y2 - y1 + 80);
         g.color = "#3f789e";
+        g.font_size = 20;
         getGraph().add(g);
         app.canvas?.deselectAllNodes?.();
         markDirty();
@@ -88,8 +89,8 @@ export function initGroupOps(panel) {
             target.font_size = 24;
             graph.add(target);
         } else {
-            // 往上找最外层大组
-            const cx = target.pos[0] + target.size[0] / 2, cy = target.pos[1] + target.size[1] / 2;
+            const cx = target.pos[0] + target.size[0] / 2;
+            const cy = target.pos[1] + target.size[1] / 2;
             const parents = graph._groups.filter(g => g !== target && g.pos && g.size &&
                 g.size[0] * g.size[1] > target.size[0] * target.size[1] &&
                 cx >= g.pos[0] && cx <= g.pos[0] + g.size[0] &&
@@ -98,30 +99,44 @@ export function initGroupOps(panel) {
             if (parents.length) target = parents[0];
         }
 
-        graph._groups.forEach(g => { if (g !== target && g._moranWorkflowFrame) g._moranWorkflowFrame = false; });
+        graph._groups.forEach(g => {
+            if (g !== target && g._moranWorkflowFrame) g._moranWorkflowFrame = false;
+        });
+
         target._moranWorkflowFrame = true;
         target.color = "#00ffcc";
-        if (!target.title.includes("超级生图")) target.title = `⚡ ${target.title} · 超级生图框`;
-        const fs = target.font_size || 20;
+        const base = (target.title || "工作流")
+            .replace(/^⚡\s*/, "")
+            .replace(/\s*·\s*超级生图框$/, "");
+        target.title = `⚡ ${base} · 超级生图框`;
+        target.font_size = target.font_size || 24;
+
+        const fs = target.font_size;
         const needW = Math.ceil(measureTextWidth(target.title, `${fs}px Arial`) + 40);
-        if (target.size[0] < needW) setBounds(target, target.pos[0], target.pos[1], needW, target.size[1]);
-        window.__moranLastGroup = target;
+        if (target.size[0] < needW) {
+            setBounds(target, target.pos[0], target.pos[1], needW, target.size[1]);
+        }
+
+        graph.change?.();
         markDirty();
-        toast("⚡ 已设为独立超级生图框");
+        toast("⚡ 已设为独立超级生图框，记得保存工作流");
     };
 
     panel.querySelectorAll("[data-fontsize]").forEach(b => b.onclick = () => {
         const size = Number(b.dataset.fontsize);
         const graph = getGraph();
         if (!graph?._groups) return;
-        let gs = getTargetGroups();
-        if (!gs.length) gs = graph._groups;
+
+        const gs = getTargetGroups();
+        if (!gs.length) return toast("请先点选组框标题，不会改全图");
+
         gs.forEach(g => {
             const oldH = (g.font_size || 20) * 1.4;
             g.font_size = size;
             const d = size * 1.4 - oldH;
             setBounds(g, g.pos[0], g.pos[1] - d, g.size[0], g.size[1] + d);
         });
+        graph.change?.();
         markDirty();
     });
 }

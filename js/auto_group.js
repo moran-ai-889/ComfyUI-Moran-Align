@@ -84,7 +84,7 @@ export function runAutoGroup(onlySelected) {
 
     const selectedHex = window.__moranActiveColor || null;
     const selectedHsl = selectedHex ? hexToHsl(selectedHex) : null;
-    const pad = 20, gapY = 24, gapX = 60, titleH = 42;
+    const pad = 20, gapY = 24, gapX = 76, titleH = 42;
     const multi = clusters.length > 1;
 
     clusters.forEach((comp, wfIdx) => {
@@ -125,7 +125,7 @@ export function runAutoGroup(onlySelected) {
 
             const groupTitle = multi ? `W${wfIdx + 1} · ${cat.title}` : cat.title;
             const titleW = measureTextWidth(groupTitle, "20px Arial");
-            const groupW = Math.max(colMaxW + pad * 2, Math.ceil(titleW + 46));
+            const groupW = Math.max(colMaxW + pad * 2, Math.ceil(titleW + 64));
 
             relGroups.push({
                 title: groupTitle, color: compColor,
