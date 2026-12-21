@@ -8,22 +8,33 @@ function isMoranFrame(g) {
     ));
 }
 
-export function initGroupPatch() {
+export function applyGroupPatch() {
     const LG = window.LiteGraph;
-    if (!LG || !LG.LGraphGroup) return setTimeout(initGroupPatch, 300);
-    if (LG.LGraphGroup.prototype._moranPatchedV2) return;
-    LG.LGraphGroup.prototype._moranPatchedV2 = true;
+    if (!LG || !LG.LGraphGroup) return false;
+    const proto = LG.LGraphGroup.prototype;
+    if (proto._moranPatchedV3) return true;
+    proto._moranPatchedV3 = true;
+
+    const origSerialize = proto.serialize;
+    const origConfigure = proto.configure;
 
     try {
-        Object.defineProperty(LG.LGraphGroup.prototype, "titleHeight", {
-            get() { return this._moranTitleHeight || (this.font_size || 20) * 1.4; },
-            set(v) { this._moranTitleHeight = v; },
+        Object.defineProperty(proto, "titleHeight", {
+            get() {
+                return (this.font_size || 20) * 1.4;
+            },
+            set(v) {
+                // 兼容外部写入，不覆盖 font_size 计算
+                if (v != null && !Number.isNaN(Number(v))) {
+                    this.font_size = Math.max(8, Math.round(Number(v) / 1.4));
+                }
+            },
             configurable: true
         });
     } catch (_) {}
 
-    LG.LGraphGroup.prototype.draw = function(canvas, ctx) {
-        const fs = this.font_size || 20;
+    proto.draw = function(canvas, ctx) {
+        const fs = Number(this.font_size) || 20;
         const titleH = fs * 1.4;
         const pos = this._pos || this.pos;
         const sz = this._size || this.size;
@@ -37,7 +48,7 @@ export function initGroupPatch() {
 
         const title = (this.title || "Group") + (this.pinned ? " 📌" : "");
 
-        // 标题自动撑宽并同步 bounding，不截断
+        // 标题自动撑宽并同步 _bounding，防止截断
         const titleW = measureTextWidth(title, `${fs}px Arial`);
         const needW = Math.ceil(12 + titleW + 12);
         if (w < needW) {
@@ -95,40 +106,114 @@ export function initGroupPatch() {
         ctx.restore();
     };
 
-    const origSerialize = LG.LGraphGroup.prototype.serialize;
-    LG.LGraphGroup.prototype.serialize = function() {
-        const data = origSerialize.apply(this, arguments) || {};
-        const b = this._bounding || this.bounding;
-        if (b) data.bounding = Array.from(b);
+    proto.serialize = function() {
+        let data = {};
+        try {
+            data = origSerialize ? (origSerialize.apply(this, arguments) || {}) : {};
+        } catch (_) {}
+
+        const pos = this._pos || this.pos;
+        const sz = this._size || this.size;
+
+        if (this._bounding) {
+            data.bounding = Array.from(this._bounding);
+        } else if (pos && sz) {
+            data.bounding = [pos[0], pos[1], sz[0], sz[1]];
+        }
+
         data.title = this.title;
         data.color = this.color;
-        data.font_size = this.font_size || 20;
-        if (this._moranWorkflowFrame || isMoranFrame(this)) data._moranWorkflowFrame = true;
+        data.font_size = Number(this.font_size) || 20;
+
+        if (isMoranFrame(this)) data._moranWorkflowFrame = true;
         if (this._moranAutoGroup) data._moranAutoGroup = true;
+
         return data;
     };
 
-    const origConfigure = LG.LGraphGroup.prototype.configure;
-    LG.LGraphGroup.prototype.configure = function(data) {
-        try { origConfigure.apply(this, arguments); } catch (_) {}
+    proto.configure = function(data) {
+        try {
+            if (origConfigure) origConfigure.apply(this, arguments);
+        } catch (_) {}
 
-        if (data) {
-            if (data.title) this.title = data.title;
-            if (data.color) this.color = data.color;
-            if (data.font_size != null) this.font_size = Number(data.font_size);
-            if (data.bounding) {
-                const b = Array.isArray(data.bounding)
-                    ? data.bounding
-                    : [data.bounding[0] || 0, data.bounding[1] || 0, data.bounding[2] || 140, data.bounding[3] || 80];
-                if (this._bounding) {
-                    for (let i = 0; i < 4; i++) this._bounding[i] = b[i];
-                } else {
-                    if (this.pos) { this.pos[0] = b[0]; this.pos[1] = b[1]; }
-                    if (this.size) { this.size[0] = b[2]; this.size[1] = b[3]; }
+        if (!data) return;
+
+        if (Array.isArray(data.bounding)) {
+            if (this._bounding) {
+                for (let i = 0; i < 4; i++) {
+                    if (data.bounding[i] != null) this._bounding[i] = data.bounding[i];
                 }
             }
-            this._moranWorkflowFrame = !!(data._moranWorkflowFrame || isMoranFrame(this));
-            this._moranAutoGroup = !!data._moranAutoGroup;
+            const pos = this._pos || this.pos;
+            const sz = this._size || this.size;
+            if (pos) { pos[0] = data.bounding[0]; pos[1] = data.bounding[1]; }
+            if (sz) { sz[0] = data.bounding[2]; sz[1] = data.bounding[3]; }
         }
+
+        if (data.title) this.title = data.title;
+        if (data.color) this.color = data.color;
+
+        // 关键：必须再写一次 font_size，防止原生 configure 忽略/重置
+        if (data.font_size != null && !Number.isNaN(Number(data.font_size))) {
+            this.font_size = Number(data.font_size);
+        }
+
+        this._moranWorkflowFrame = !!(data._moranWorkflowFrame || isMoranFrame(this));
+        this._moranAutoGroup = !!data._moranAutoGroup;
+    };
+
+    return true;
+}
+
+export function restoreGroupFontSizes() {
+    const graph = app.canvas?.graph || app.graph;
+    if (!graph?._groups) return;
+    graph._groups.forEach(g => {
+        if (isMoranFrame(g)) g._moranWorkflowFrame = true;
+    });
+}
+
+export function initGroupPatch() {
+    if (applyGroupPatch()) {
+        hookLoadGraphData();
+        return;
+    }
+
+    let tries = 0;
+    const timer = setInterval(() => {
+        if (applyGroupPatch()) {
+            clearInterval(timer);
+            hookLoadGraphData();
+        } else if (++tries > 300) {
+            clearInterval(timer);
+        }
+    }, 10);
+}
+
+function hookLoadGraphData() {
+    if (!app?.loadGraphData || app.loadGraphData.__moranHooked) return;
+    app.loadGraphData.__moranHooked = true;
+
+    const origLoad = app.loadGraphData.bind(app);
+    app.loadGraphData = async function(graphData, ...args) {
+        applyGroupPatch();
+        const result = await origLoad(graphData, ...args);
+        // 加载后再兜底一次
+        try {
+            const groups = graphData?.groups;
+            const cur = app.canvas?.graph || app.graph;
+            if (Array.isArray(groups) && cur?._groups) {
+                cur._groups.forEach((g, idx) => {
+                    const src = groups[idx];
+                    if (src && src.font_size != null) {
+                        g.font_size = Number(src.font_size);
+                    }
+                    if (src && src._moranWorkflowFrame) g._moranWorkflowFrame = true;
+                });
+            }
+            restoreGroupFontSizes();
+            app.canvas?.setDirty?.(true, true);
+        } catch (_) {}
+        return result;
     };
 }

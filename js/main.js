@@ -7,9 +7,15 @@ import { initGroupOps } from "./group_ops.js";
 import { initGroupPatch } from "./group_patch.js";
 import { initResizeHandles } from "./resize_handle.js";
 
+// 关键：在模块加载时立刻打组框补丁，不能等 setup 的 800ms
+try { initGroupPatch(); } catch (e) { console.error("🌌 initGroupPatch early:", e); }
+
 app.registerExtension({
     name: "MoranGalaxy.FloatingUI",
     async setup() {
+        // 再打一次兜底
+        try { initGroupPatch(); } catch (e) {}
+
         setTimeout(() => {
             let panel = null;
             try { panel = initUI(); } catch (e) { console.error("🌌 initUI:", e); }
@@ -19,8 +25,7 @@ app.registerExtension({
                 try { initAutoGroup(panel); } catch (e) { console.error("🌌 initAutoGroup:", e); }
                 try { initGroupOps(panel); } catch (e) { console.error("🌌 initGroupOps:", e); }
             }
-            try { initGroupPatch(); } catch (e) { console.error("🌌 initGroupPatch:", e); }
             try { initResizeHandles(); } catch (e) { console.error("🌌 initResizeHandles:", e); }
-        }, 800);
+        }, 400);
     }
 });

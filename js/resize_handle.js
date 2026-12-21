@@ -1,5 +1,5 @@
 import { getGraph, getSelectedGroups, getSelectedNodes, inGroup, markDirty } from "./utils.js";
-import { triggerSuperGenerate } from "./super_generate.js";
+import { triggerSuperGenerate, getActiveRenderState, formatRenderDuration } from "./super_generate.js";
 
 function isFrame(g) {
     return !!(g && (
@@ -9,8 +9,105 @@ function isFrame(g) {
     ));
 }
 
+function ensureRenderOverlayStyle() {
+    if (document.getElementById("moran-render-overlay-style")) return;
+    const style = document.createElement("style");
+    style.id = "moran-render-overlay-style";
+    style.textContent = `
+        .moran-render-overlay {
+            position: fixed;
+            display: none;
+            pointer-events: none;
+            box-sizing: border-box;
+            z-index: 900;
+            border: 2px solid rgba(0, 255, 204, 0.85);
+            border-radius: 6px;
+            box-shadow: 0 0 12px rgba(0, 255, 204, 0.55), inset 0 0 12px rgba(0, 255, 204, 0.18);
+            animation: moran-render-pulse 1.2s ease-in-out infinite;
+        }
+        .moran-render-overlay[data-status="success"] {
+            border-color: #4ade80;
+            box-shadow: 0 0 14px rgba(74, 222, 128, 0.7), inset 0 0 10px rgba(74, 222, 128, 0.15);
+            animation: none;
+        }
+        .moran-render-overlay[data-status="error"] {
+            border-color: #ff5c5c;
+            box-shadow: 0 0 14px rgba(255, 92, 92, 0.7), inset 0 0 10px rgba(255, 92, 92, 0.15);
+            animation: none;
+        }
+        .moran-render-overlay[data-status="interrupted"] {
+            border-color: #fbbf24;
+            box-shadow: 0 0 12px rgba(251, 191, 36, 0.65);
+            animation: none;
+        }
+        .moran-render-progress {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 4px;
+            background: rgba(0, 255, 204, 0.14);
+            overflow: hidden;
+            border-radius: 6px 6px 0 0;
+        }
+        .moran-render-progress-bar {
+            width: 0%;
+            height: 100%;
+            background: linear-gradient(90deg, #00ffcc, #7ef9ff);
+            box-shadow: 0 0 8px rgba(0, 255, 204, 0.9);
+            transition: width 0.25s ease;
+        }
+        .moran-render-overlay[data-status="success"] .moran-render-progress-bar {
+            background: linear-gradient(90deg, #4ade80, #a7f3d0);
+            box-shadow: 0 0 8px rgba(74, 222, 128, 0.9);
+        }
+        .moran-render-overlay[data-status="error"] .moran-render-progress-bar {
+            background: linear-gradient(90deg, #ff5c5c, #fca5a5);
+            box-shadow: 0 0 8px rgba(255, 92, 92, 0.9);
+        }
+        .moran-render-badge {
+            position: absolute;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 3px 10px;
+            border-radius: 999px;
+            background: rgba(0, 30, 28, 0.92);
+            border: 1px solid rgba(0, 255, 204, 0.6);
+            color: #b9fff4;
+            font-size: 12px;
+            line-height: 1.4;
+            white-space: nowrap;
+            box-shadow: 0 0 10px rgba(0, 255, 204, 0.35);
+            backdrop-filter: blur(4px);
+        }
+        .moran-render-overlay[data-status="success"] .moran-render-badge {
+            border-color: rgba(74, 222, 128, 0.7);
+            color: #d1fae5;
+        }
+        .moran-render-overlay[data-status="error"] .moran-render-badge {
+            border-color: rgba(255, 92, 92, 0.75);
+            color: #fee2e2;
+        }
+        .moran-render-overlay[data-status="interrupted"] .moran-render-badge {
+            border-color: rgba(251, 191, 36, 0.7);
+            color: #fef3c7;
+        }
+        @keyframes moran-render-pulse {
+            0%, 100% {
+                box-shadow: 0 0 8px rgba(0, 255, 204, 0.45), inset 0 0 8px rgba(0, 255, 204, 0.12);
+            }
+            50% {
+                box-shadow: 0 0 18px rgba(0, 255, 204, 0.85), inset 0 0 14px rgba(0, 255, 204, 0.25);
+            }
+        }
+    `;
+    document.head.appendChild(style);
+}
+
 export function initResizeHandles() {
     if (document.getElementById("moran-resize-handle")) return;
+
+    ensureRenderOverlayStyle();
 
     const rh = document.createElement("div");
     rh.id = "moran-resize-handle";
@@ -34,8 +131,23 @@ export function initResizeHandles() {
     document.body.appendChild(lh);
     document.body.appendChild(sb);
 
+    const overlay = document.createElement("div");
+    overlay.id = "moran-render-overlay";
+    overlay.className = "moran-render-overlay";
+    overlay.innerHTML = `
+        <div class="moran-render-progress"><div class="moran-render-progress-bar"></div></div>
+        <div class="moran-render-badge"></div>
+    `;
+    document.body.appendChild(overlay);
+
+    const progressBar = overlay.querySelector(".moran-render-progress-bar");
+    const badge = overlay.querySelector(".moran-render-badge");
+
     let active = null;
     let currentSuper = null;
+    let lastOverlayTextTime = 0;
+    let lastOverlayText = "";
+    let lastPct = -1;
 
     const toClient = (cx, cy) => {
         const el = app.canvas?.canvas;
@@ -133,6 +245,40 @@ export function initResizeHandles() {
         // 超级生图按钮：仅单击选中工作流框（或框内元素）时显示一个
         const frame = getSelectedFrame();
         currentSuper = frame;
+        const rs = getActiveRenderState();
+
+        // 按钮文案由旁路状态驱动，不改触发生图逻辑
+        if (frame) {
+            let btnText = "⚡ 超级生图";
+            let isRunning = false;
+            if (rs && rs.frame === frame) {
+                if (rs.status === "submitting") {
+                    btnText = "⏳ 提交中…";
+                    isRunning = true;
+                } else if (rs.status === "running") {
+                    btnText = "⏳ 渲染中…";
+                    isRunning = true;
+                } else if (rs.status === "success") {
+                    btnText = "✅ 完成";
+                } else if (rs.status === "error") {
+                    btnText = "❌ 失败";
+                } else if (rs.status === "interrupted") {
+                    btnText = "⏹ 已中断";
+                }
+            }
+            if (sb.dataset.moranText !== btnText) {
+                sb.dataset.moranText = btnText;
+                sb.innerHTML = btnText;
+            }
+            sb.classList.toggle("running", isRunning);
+        } else {
+            if (sb.dataset.moranText !== "⚡ 超级生图") {
+                sb.dataset.moranText = "⚡ 超级生图";
+                sb.innerHTML = "⚡ 超级生图";
+            }
+            sb.classList.remove("running");
+        }
+
         if (!frame || !frame.pos || !frame.size) {
             sb.style.display = "none";
         } else {
@@ -152,6 +298,95 @@ export function initResizeHandles() {
                 sb.style.left = Math.max(8, left) + "px";
                 sb.style.top = Math.max(64, top) + "px";
             }
+        }
+
+        // 外框边缘状态叠加层
+        if (rs && rs.frame && rs.frame.pos && rs.frame.size) {
+            const f = rs.frame;
+            const fpos = f._pos || f.pos;
+            const fsz = f._size || f.size;
+            const tl = toClient(fpos[0], fpos[1]);
+            const br = toClient(fpos[0] + fsz[0], fpos[1] + fsz[1]);
+
+            if (tl && br) {
+                overlay.style.display = "block";
+                const left = tl[0];
+                const top = tl[1];
+                const width = Math.max(1, br[0] - tl[0]);
+                const height = Math.max(1, br[1] - tl[1]);
+
+                overlay.style.left = left + "px";
+                overlay.style.top = top + "px";
+                overlay.style.width = width + "px";
+                overlay.style.height = height + "px";
+
+                if (overlay.dataset.status !== rs.status) {
+                    overlay.dataset.status = rs.status;
+                }
+
+                // 进度条
+                let pct = 0;
+                if (rs.status === "success") {
+                    pct = 100;
+                } else if (rs.total > 0) {
+                    pct = Math.min(100, Math.round(((rs.completed?.size || 0) / rs.total) * 100));
+                }
+                if (pct !== lastPct) {
+                    lastPct = pct;
+                    progressBar.style.width = pct + "%";
+                }
+
+                // badge 防出屏：优先外框下方，其次上方，最后框内底部
+                if (br[1] + 36 < window.innerHeight) {
+                    badge.style.bottom = "-28px";
+                    badge.style.top = "auto";
+                } else if (tl[1] > 36) {
+                    badge.style.top = "-28px";
+                    badge.style.bottom = "auto";
+                } else {
+                    badge.style.top = "auto";
+                    badge.style.bottom = "6px";
+                }
+
+                // 文本 100ms 节流更新
+                const now = (typeof performance !== "undefined" && performance.now)
+                    ? performance.now()
+                    : Date.now();
+                if (now - lastOverlayTextTime > 100) {
+                    lastOverlayTextTime = now;
+                    let text = "";
+                    if (rs.status === "submitting") {
+                        text = "⏳ 提交中…";
+                    } else if (rs.status === "running") {
+                        const done = rs.completed?.size || 0;
+                        const total = rs.total || 0;
+                        const step = rs.currentStep && rs.currentStep.max
+                            ? ` · ${rs.currentStep.value}/${rs.currentStep.max}`
+                            : "";
+                        text = `⏳ 渲染中 ${done}/${total}${step} · ${formatRenderDuration(rs)}`;
+                    } else if (rs.status === "success") {
+                        text = `✅ 完成 · ${rs.message || formatRenderDuration(rs)}`;
+                    } else if (rs.status === "error") {
+                        text = `❌ 失败 · ${rs.message || formatRenderDuration(rs)}`;
+                    } else if (rs.status === "interrupted") {
+                        text = `⏹ 已中断 · ${rs.message || formatRenderDuration(rs)}`;
+                    }
+
+                    if (lastOverlayText !== text) {
+                        lastOverlayText = text;
+                        badge.textContent = text;
+                    }
+
+                    overlay.title = (rs.status === "error" && rs.error?.message)
+                        ? rs.error.message
+                        : "";
+                }
+            }
+        } else {
+            if (overlay.style.display !== "none") overlay.style.display = "none";
+            lastPct = -1;
+            lastOverlayText = "";
+            overlay.title = "";
         }
 
         requestAnimationFrame(loop);
@@ -222,11 +457,6 @@ export function initResizeHandles() {
         e.preventDefault();
         e.stopPropagation();
         if (!currentSuper) return;
-        sb.classList.add("running");
-        try {
-            await triggerSuperGenerate(currentSuper);
-        } finally {
-            sb.classList.remove("running");
-        }
+        await triggerSuperGenerate(currentSuper);
     });
 }
