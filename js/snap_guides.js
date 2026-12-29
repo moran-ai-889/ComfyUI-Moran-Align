@@ -198,8 +198,19 @@ function initPanelAutoHide() {
     });
 }
 
+// 面板设置里「单击桌面空白处自动收起」的开关（默认开启）
+function closeOnCanvasEnabled() {
+    try {
+        const v = localStorage.getItem("moran_align_close_on_canvas");
+        return v === null ? true : v !== "0";
+    } catch (e) {
+        return true;
+    }
+}
+
 function onCanvasPointerDown(e) {
     if (e.button !== 0) return;
+    if (!closeOnCanvasEnabled()) return;
     const panel = findPanel();
     if (!panel || !isVisible(panel)) return;
 

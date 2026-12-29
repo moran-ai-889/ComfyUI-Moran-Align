@@ -87,6 +87,13 @@ export function initUI() {
                 </div>
             </div>
         </div>
+
+        <div class="mr-close-cfg" style="margin-top:10px;padding-top:10px;border-top:1px solid #2a3a3a;">
+            <label for="mr-close-on-canvas" style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;color:#9adfd0;user-select:none;">
+                <input type="checkbox" id="mr-close-on-canvas" style="width:15px;height:15px;margin:0;accent-color:#00ffcc;cursor:pointer;">
+                <span>单击桌面空白处自动收起面板</span>
+            </label>
+        </div>
     `;
 
     document.body.appendChild(btn);
@@ -98,6 +105,21 @@ export function initUI() {
     const syncOpen = () => btn.classList.toggle("moran-open", panel.classList.contains("show"));
     btn.onclick = () => { panel.classList.toggle("show"); syncOpen(); };
     document.getElementById("moran-close").onclick = () => { panel.classList.remove("show"); syncOpen(); };
+
+    // 「单击桌面是否自动收起」开关：记在浏览器本地，默认开启（保持原来的手感）
+    const CLOSE_KEY = "moran_align_close_on_canvas";
+    const closeCb = document.getElementById("mr-close-on-canvas");
+    if (closeCb) {
+        let on = true;
+        try {
+            const v = localStorage.getItem(CLOSE_KEY);
+            if (v !== null) on = v !== "0";
+        } catch (e) {}
+        closeCb.checked = on;
+        closeCb.addEventListener("change", () => {
+            try { localStorage.setItem(CLOSE_KEY, closeCb.checked ? "1" : "0"); } catch (e) {}
+        });
+    }
 
     const tabBtns = panel.querySelectorAll(".mr-tab-btn");
     const tabContents = panel.querySelectorAll(".mr-tab-content");
