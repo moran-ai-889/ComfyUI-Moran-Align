@@ -53,9 +53,7 @@ export function applyGroupPatch() {
         const needW = Math.ceil(12 + titleW + 12);
         if (w < needW) {
             w = needW;
-            sz[0] = w;
             if (this.size) this.size[0] = w;
-            if (this._size) this._size[0] = w;
             if (this._bounding) this._bounding[2] = w;
         }
 
@@ -144,8 +142,8 @@ export function applyGroupPatch() {
                     if (data.bounding[i] != null) this._bounding[i] = data.bounding[i];
                 }
             }
-            const pos = this._pos || this.pos;
-            const sz = this._size || this.size;
+            const pos = this.pos || this._pos;
+            const sz = this.size || this._size;
             if (pos) { pos[0] = data.bounding[0]; pos[1] = data.bounding[1]; }
             if (sz) { sz[0] = data.bounding[2]; sz[1] = data.bounding[3]; }
         }
@@ -171,6 +169,16 @@ export function restoreGroupFontSizes() {
     graph._groups.forEach(g => {
         if (isMoranFrame(g)) g._moranWorkflowFrame = true;
     });
+    reorderFramesToBottom(graph);
+}
+
+// 层级置底兜底：组框命中按 _groups 逆序遍历（末尾先命中）。把外层生图框排到数组最前，
+// 内部分组小框留在末尾，保证小框优先被点选、拉伸手柄正常出现；小框之间相对顺序保持不变。
+function reorderFramesToBottom(graph) {
+    if (!Array.isArray(graph?._groups)) return;
+    const frames = graph._groups.filter(g => g._moranWorkflowFrame);
+    const rest = graph._groups.filter(g => !g._moranWorkflowFrame);
+    if (frames.length) graph._groups = [...frames, ...rest];
 }
 
 export function initGroupPatch() {

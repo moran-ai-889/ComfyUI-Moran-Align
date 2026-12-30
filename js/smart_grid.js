@@ -40,20 +40,17 @@ function getRect(node) {
 
 function setNodePos(node, x, y) {
     if (!node) return;
-    const p = node._pos || node.pos;
-    if (p) {
-        p[0] = x;
-        p[1] = y;
-    }
-    if (node.pos && node.pos !== p) {
+    // 新版前端：pos 是带提交(commit)的视图，_pos 是底层数组。
+    // 直接写 _pos 会绕过布局提交，布局树/几何缓存不刷新，单击重绘时位置被旧缓存盖回。
+    // 必须走原生 setPos（内部 this.pos=[x,y]）或写 pos 视图，触发 commitNodePosition 刷新布局树。
+    if (typeof node.setPos === "function") {
+        node.setPos(x, y);
+    } else if (node.pos) {
         node.pos[0] = x;
         node.pos[1] = y;
     }
-    if (node._pos && node._pos !== p) {
-        node._pos[0] = x;
-        node._pos[1] = y;
-    }
-    if (node._bounding) {
+    // 旧版前端兼容：不存在 _boundingRect 时才补 _bounding（新版该字段是渲染现算，不手写）
+    if (node._bounding && typeof node._bounding[0] === "number") {
         node._bounding[0] = x;
         node._bounding[1] = y;
     }

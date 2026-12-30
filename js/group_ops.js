@@ -3,10 +3,11 @@ import {
 } from "./utils.js";
 
 function setBounds(g, x, y, w, h) {
-    g.pos[0] = x; g.pos[1] = y; g.size[0] = w; g.size[1] = h;
-    if (g._pos) { g._pos[0] = x; g._pos[1] = y; }
-    if (g._size) { g._size[0] = w; g._size[1] = h; }
-    if (g._bounding) { g._bounding[0] = x; g._bounding[1] = y; g._bounding[2] = w; g._bounding[3] = h; }
+    // 走带提交的 pos/size 视图 / 原生 setPos，避免直接写底层 _pos/_size 绕过布局提交
+    if (typeof g.setPos === "function") g.setPos(x, y);
+    else if (g.pos) { g.pos[0] = x; g.pos[1] = y; }
+    if (g.size) { g.size[0] = w; g.size[1] = h; }
+    if (g._bounding && typeof g._bounding[0] === "number") { g._bounding[0] = x; g._bounding[1] = y; g._bounding[2] = w; g._bounding[3] = h; }
 }
 
 function getTargetGroups() {
@@ -88,6 +89,9 @@ export function initGroupOps(panel) {
             setBounds(target, x1 - 22, y1 - 66, x2 - x1 + 44, y2 - y1 + 88);
             target.font_size = 24;
             graph.add(target);
+            // 外层生图框置底，避免逆序命中截胡内部分组小框
+            graph._groups.splice(graph._groups.indexOf(target), 1);
+            graph._groups.unshift(target);
         } else {
             const cx = target.pos[0] + target.size[0] / 2;
             const cy = target.pos[1] + target.size[1] / 2;

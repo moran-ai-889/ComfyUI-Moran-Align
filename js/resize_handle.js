@@ -431,10 +431,6 @@ export function initResizeHandles() {
             g.size[1] = Math.max(80, active.h + dy);
         }
 
-        if (g._size) {
-            g._size[0] = g.size[0];
-            g._size[1] = g.size[1];
-        }
         if (g._bounding) {
             g._bounding[0] = g.pos[0];
             g._bounding[1] = g.pos[1];

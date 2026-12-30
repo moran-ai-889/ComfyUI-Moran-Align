@@ -172,6 +172,10 @@ export function runAutoGroup(onlySelected) {
         frame._moranAutoGroup = true;
         frame._moranWorkflowFrame = true;
         graph.add(frame);
+        // 层级置底：组框命中按 _groups 逆序遍历（末尾先命中），外层生图框若留在末尾会截胡内部
+        // 分组小框，导致内层点选不上、拉伸手柄不出现。移到数组最前，使小框在上层可被选中。
+        graph._groups.splice(graph._groups.indexOf(frame), 1);
+        graph._groups.unshift(frame);
     });
 
     markDirty();

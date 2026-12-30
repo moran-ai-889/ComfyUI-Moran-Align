@@ -50,6 +50,13 @@ function getPos(item) {
     return item?._pos || item?.pos || null;
 }
 
+// 走带提交的 pos 视图 / 原生 setPos，避免直接写底层 _pos 绕过布局提交
+function setItemPos(item, x, y) {
+    if (!item) return;
+    if (typeof item.setPos === "function") item.setPos(x, y);
+    else if (item.pos) { item.pos[0] = x; item.pos[1] = y; }
+}
+
 function getSize(item) {
     return item?._size || item?.size || null;
 }
@@ -490,13 +497,8 @@ function onPointerMove(e) {
         const ny = st[1] + totalDy;
         if (!Number.isFinite(nx) || !Number.isFinite(ny)) continue;
 
-        const p = getPos(item);
-        if (p) { p[0] = nx; p[1] = ny; }
-        else if (item.pos) { item.pos[0] = nx; item.pos[1] = ny; }
-
-        if (item.pos && item.pos !== p) { item.pos[0] = nx; item.pos[1] = ny; }
-        if (item._pos && item._pos !== p) { item._pos[0] = nx; item._pos[1] = ny; }
-        if (item._bounding) { item._bounding[0] = nx; item._bounding[1] = ny; }
+        setItemPos(item, nx, ny);
+        if (item._bounding && typeof item._bounding[0] === "number") { item._bounding[0] = nx; item._bounding[1] = ny; }
     }
 
     const snappedRects = [];
@@ -1031,11 +1033,8 @@ export function snapSelectionToGrid(gridSize) {
         const ny = Math.round(p[1] / G) * G;
         if (!Number.isFinite(nx) || !Number.isFinite(ny)) continue;
         if (p[0] !== nx || p[1] !== ny) {
-            p[0] = nx;
-            p[1] = ny;
-            if (item.pos && item.pos !== p) { item.pos[0] = nx; item.pos[1] = ny; }
-            if (item._pos && item._pos !== p) { item._pos[0] = nx; item._pos[1] = ny; }
-            if (item._bounding) { item._bounding[0] = nx; item._bounding[1] = ny; }
+            setItemPos(item, nx, ny);
+            if (item._bounding && typeof item._bounding[0] === "number") { item._bounding[0] = nx; item._bounding[1] = ny; }
             count++;
         }
     }
