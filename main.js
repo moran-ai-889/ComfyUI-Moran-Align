@@ -42,9 +42,8 @@ function selectedNodes(){
 }
 
 function setBounds(g,x,y,w,h){
-    g.pos[0]=x; g.pos[1]=y; g.size[0]=w; g.size[1]=h;
-    if(g._pos){ g._pos[0]=x; g._pos[1]=y; }
-    if(g._size){ g._size[0]=w; g._size[1]=h; }
+    if (typeof g.setPos === "function") g.setPos(x, y); else { g.pos[0]=x; g.pos[1]=y; }
+    if (g.size) { g.size[0]=w; g.size[1]=h; }
     if(g._bounding){ g._bounding[0]=x; g._bounding[1]=y; g._bounding[2]=w; g._bounding[3]=h; }
 }
 
